@@ -123,7 +123,7 @@ function getRating(score) {
   const reasons = [];
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const wetCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
 
   if (weather.wind < 12) {
@@ -134,15 +134,19 @@ function getRating(score) {
     reasons.push("⚠️ Wind may limit outdoor plans");
   }
 
-  if (forecastCodes.some(code => stormCodes.includes(code))) {
+  const winter = winterHazards(weather);
+  if (winter.ice) reasons.push("⚠️ Freezing precipitation possible");
+  else if (winter.snow) reasons.push("⚠️ Snow possible within 6 hours");
+  else if (winter.ground || winter.refreeze) reasons.push("⚠️ Potential slick surfaces");
+  else if (forecastCodes.some(code => stormCodes.includes(code))) {
     reasons.push("⚠️ Thunderstorms possible within 6 hours");
   } else if (
     forecastCodes.some(code => wetCodes.includes(code)) ||
     rainChance >= 50
   ) {
-    reasons.push("⚠️ Rain possible within 6 hours");
+    reasons.push("⚠️ Precipitation possible within 6 hours");
   } else if (rainChance >= 30) {
-    reasons.push(`⚠️ ${Math.round(rainChance)}% rain chance within 6 hours`);
+    reasons.push(`⚠️ ${Math.round(rainChance)}% precipitation chance within 6 hours`);
   } else {
     reasons.push("✅ Dry for the next 6 hours");
   }
@@ -168,9 +172,9 @@ function calculateOutdoorScore(weather) {
 
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75];
+  const snowCodes = FITZ_SNOW_CODES;
 
   // Temperature comfort
   if (weather.feelsLike >= 100) score -= 35;
@@ -206,6 +210,8 @@ function calculateOutdoorScore(weather) {
 
   if (forecastCodes.some(code => snowCodes.includes(code))) score -= 30;
 
+  const winter = winterHazards(weather);
+  if (winter.ice) score = Math.min(score, 20); if (winter.ground || winter.refreeze) score = Math.min(score, 55);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -220,7 +226,7 @@ function calculateGardenScore(weather) {
   const wind = weather.wind ?? 0;
   const rainChance = weather.rainChance ?? 0;
   const code = weather.code;
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
 
   if (stormCodes.includes(code)) score -= 55;
   else if (rainChance >= 55) score -= 25;
@@ -232,6 +238,8 @@ function calculateGardenScore(weather) {
   if (wind >= 25) score -= 30;
   else if (wind >= 18) score -= 15;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.snow || winter.ground || weather.coldest <= 32 && weather.coldest != null || feelsLike <= 32) return 0;
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -256,7 +264,7 @@ function calculateStormWatchingScore(weather) {
   const rainChance = weather.rainChance ?? 0;
   const wind = weather.wind ?? 0;
 
-  const thunderstormCodes = [95, 96, 99];
+  const thunderstormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
 
   // Active thunderstorms = best storm watching
@@ -287,6 +295,15 @@ function calculateStormWatchingScore(weather) {
   return score;
 }
 function getStormWatchingDetails(weather) {
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.snow) return {
+    stars: winter.ice ? "★★☆☆☆" : "★★★★☆",
+    rating: winter.ice ? "Ice Risk" : "Snow Watching",
+    comfort: "Observe from indoors",
+    rain: winter.ice ? "Freezing precipitation" : "Snow",
+    lightning: (weather.forecastCodes || [weather.code]).some(c => FITZ_STORM_CODES.includes(c)) ? "Possible" : "Not indicated",
+    safety: "Avoid slick surfaces and follow NWS guidance"
+  };
   const score = calculateStormWatchingScore(weather);
 
   if (score === 5) {
@@ -305,8 +322,8 @@ function getStormWatchingDetails(weather) {
       stars: "★★★★☆",
       rating: "Good",
       comfort: "Good conditions for watching",
-      rain: "Storms or heavy rain approaching",
-      lightning: "Possible",
+      rain: "Elevated precipitation chance",
+      lightning: "Not confirmed",
       safety: "Keep radar open and stay near shelter"
     };
   }
@@ -316,7 +333,7 @@ function getStormWatchingDetails(weather) {
       stars: "★★★☆☆",
       rating: "Fair",
       comfort: "Conditions may become interesting",
-      rain: "Rain nearby or possible",
+      rain: "Precipitation nearby or possible",
       lightning: "Not confirmed",
       safety: "Continue monitoring radar"
     };
@@ -355,9 +372,9 @@ function calculateDogWalkingScore(weather) {
   const rainChance = weather.rainChance ?? 0;
   const code = weather.code;
 
-  const thunderstormCodes = [95, 96, 99];
+  const thunderstormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75];
+  const snowCodes = FITZ_SNOW_CODES;
 
   // Lightning or storms: not safe for walking
   if (thunderstormCodes.includes(code)) {
@@ -395,6 +412,8 @@ function calculateDogWalkingScore(weather) {
   else if (rainChance >= 50) score -= 20;
   else if (rainChance >= 30) score -= 10;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.refreeze || feelsLike <= 15) return 0; if (winter.ground) score = Math.min(score, 45);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -422,9 +441,9 @@ function calculate6AMWalkScore(weather) {
   const rainChance = weather.rainChance ?? 0;
   const code = weather.code;
 
-  const thunderstormCodes = [95, 96, 99];
+  const thunderstormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75];
+  const snowCodes = FITZ_SNOW_CODES;
   const fogCodes = [45, 48];
 
   // Lightning makes the walk unsafe.
@@ -458,6 +477,8 @@ function calculate6AMWalkScore(weather) {
   else if (rainChance >= 50) score -= 20;
   else if (rainChance >= 30) score -= 10;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.refreeze) return 0; if (winter.ground) score = Math.min(score, 45);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -488,9 +509,9 @@ function calculateGrillingScore(weather) {
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
 
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75];
+  const snowCodes = FITZ_SNOW_CODES;
 
   // Lightning makes outdoor grilling unsafe.
   if (forecastCodes.some(code => stormCodes.includes(code))) return 0;
@@ -517,6 +538,8 @@ function calculateGrillingScore(weather) {
   else if (feelsLike <= 32) score -= 20;
   else if (feelsLike <= 45) score -= 8;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.refreeze) return 0; if (winter.ground) score = Math.min(score, 55);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -583,6 +606,7 @@ function getBoatingForecast(data, now = new Date()) {
     dayLabel: period.sunrise.toDateString() !== now.toDateString() ? "Tomorrow" : "Today",
     items,
     weather: {
+      ...winterContext(data, items, includeCurrent),
       feelsLike: Math.max(...feels),
       wind: Math.max(...currentValue(current.wind_speed_10m), ...values("wind_speed_10m", 0)),
       gusts: Math.max(...currentValue(current.wind_gusts_10m ?? current.wind_speed_10m), ...values("wind_gusts_10m", 0)),
@@ -612,9 +636,9 @@ function calculateBoatingScore(weather) {
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
 
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75];
+  const snowCodes = FITZ_SNOW_CODES;
   const fogCodes = [45, 48];
 
   // Lightning is an automatic stay-ashore condition.
@@ -653,6 +677,8 @@ function calculateBoatingScore(weather) {
   else if (feelsLike <= 40) score -= 20;
   else if (feelsLike <= 50) score -= 8;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.snow || winter.cold <= 25 && winter.cold != null) return 0; if (winter.cold <= 40 && winter.cold != null) score = Math.min(score, 49);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -684,9 +710,9 @@ function calculateMotorcycleScore(weather) {
   const feelsLike = weather.feelsLike ?? 70;
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75, 77, 85, 86];
+  const snowCodes = FITZ_SNOW_CODES;
   const fogCodes = [45, 48];
 
   if (forecastCodes.some(code => stormCodes.includes(code))) return 0;
@@ -716,11 +742,13 @@ function calculateMotorcycleScore(weather) {
   if (feelsLike >= 105) score -= 45;
   else if (feelsLike >= 95) score -= 25;
   else if (feelsLike >= 88) score -= 12;
-  else if (feelsLike <= 32) score -= 55;
-  else if (feelsLike <= 40) score -= 35;
-  else if (feelsLike <= 50) score -= 18;
-  else if (feelsLike <= 58) score -= 8;
+  else if ((weather.coldestFeels ?? feelsLike) <= 32) score -= 55;
+  else if ((weather.coldestFeels ?? feelsLike) <= 40) score -= 35;
+  else if ((weather.coldestFeels ?? feelsLike) <= 50) score -= 18;
+  else if ((weather.coldestFeels ?? feelsLike) <= 58) score -= 8;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.snow || winter.ground || winter.refreeze || weather.coldest <= 32 && weather.coldest != null) return 0;
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -741,11 +769,15 @@ function getMotorcycleDetails(weather) {
 // More stars mean more comfortable conditions in the heat.
 // ----------------------------
 function getHeatComfortDetails(feelsLike) {
-  const temperature = Number(feelsLike);
+  const temperature = feelsLike == null ? NaN : Number(feelsLike);
 
   if (!Number.isFinite(temperature)) {
     return { feelsLike: null, stars: "☆☆☆☆☆", rating: "Unavailable" };
   }
+
+  if (temperature <= 15) return { feelsLike: temperature, stars: "☆☆☆☆☆", rating: "Very Cold" };
+  if (temperature <= 32) return { feelsLike: temperature, stars: "★★☆☆☆", rating: "Freezing" };
+  if (temperature <= 45) return { feelsLike: temperature, stars: "★★★☆☆", rating: "Cold" };
 
   if (temperature >= 105) {
     return { feelsLike: temperature, stars: "☆☆☆☆☆", rating: "Dangerous" };
@@ -809,9 +841,9 @@ function calculateShootingScore(weather) {
   const feelsLike = weather.feelsLike ?? 70;
   const rainChance = weather.rainChance ?? 0;
   const forecastCodes = weather.forecastCodes ?? [weather.code];
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
-  const snowCodes = [71, 73, 75, 77, 85, 86];
+  const snowCodes = FITZ_SNOW_CODES;
   const fogCodes = [45, 48];
 
   // Lightning and thunderstorms make an outdoor range unsafe.
@@ -848,6 +880,8 @@ function calculateShootingScore(weather) {
   else if (feelsLike <= 32) score -= 25;
   else if (feelsLike <= 45) score -= 10;
 
+  const winter = winterHazards(weather);
+  if (winter.ice || winter.refreeze) return 0; if (winter.ground) score = Math.min(score, 55);
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
