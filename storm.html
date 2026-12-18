@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Fitz Storm Center</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=1.5.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,7 +51,7 @@
         </div>
 
         <div class="storm-live-item">
-            <span>Storm Probability</span>
+            <span>Precipitation Chance</span>
             <strong id="storm-probability">Low</strong>
         </div>
 
@@ -65,6 +65,17 @@
   </div>
 </section>
 
+<section class="storm-info-card large-card winter-card" id="winter-card" hidden>
+  <div class="storm-section-header"><h2>❄️ Winter Weather</h2><p>Local forecast estimates</p></div>
+  <div class="storm-live-grid">
+   <div class="storm-live-item"><span>New snow · next 6h</span><strong id="winter-snow6">--</strong></div>
+   <div class="storm-live-item"><span>New snow · next 24h</span><strong id="winter-snow24">--</strong></div>
+   <div class="storm-live-item"><span>Estimated snow depth</span><strong id="winter-depth">--</strong></div>
+   <div class="storm-live-item"><span>Feels like</span><strong id="winter-feels">--</strong></div>
+   <div class="storm-live-item"><span>Wind gusts</span><strong id="winter-gusts">--</strong></div>
+   <div class="storm-live-item"><span>Visibility</span><strong id="winter-visibility">--</strong></div>
+  </div><p id="winter-note"></p>
+</section>
 <section class="radar-card large-card">
   <div class="storm-section-header">
     <h2>📡 Live Radar</h2>
@@ -123,7 +134,7 @@
   <div class="storm-alert-status">
     <strong id="storm-watching-rating">Checking...</strong>
     <p id="storm-watching-comfort">Comfort: --</p>
-    <p id="storm-watching-rain">Rain: --</p>
+    <p id="storm-watching-rain">Precipitation: --</p>
     <p id="storm-watching-lightning">Lightning: --</p>
     <p id="storm-watching-safety">Safety: --</p>
   </div>
@@ -198,10 +209,10 @@
     </nav>
   </div>
 
-  <script src="js/weather.js"></script>
-<script src="js/scores.js"></script>
-<script src="js/alerts.js?v=1.4.2-alert-consolidation"></script>
-<script src="js/storm.js?v=1.4.2-kdvn-radar"></script>
+  <script src="js/weather.js?v=1.5.0"></script>
+<script src="js/scores.js?v=1.5.0"></script>
+<script src="js/alerts.js?v=1.5.0"></script>
+<script src="js/storm.js?v=1.5.0"></script>
   <script src="js/navigation.js"></script>
 </body>
 </html>
