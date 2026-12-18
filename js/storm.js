@@ -57,6 +57,7 @@ if (!cached) {
     document.getElementById("storm-status-message").textContent =
         "No saved weather data available yet.";
 
+    document.getElementById("winter-card").hidden = true;
     updateStormWatching({ word: "OFFLINE" });
     addStormTimelineItem("STATUS", "No saved weather data available yet.");
     return;
@@ -67,32 +68,40 @@ if (!cached) {
   const now = new Date();
   const current = data.current;
 
-  const nextHours = hourly.time
-    .map((time, index) => ({ time: new Date(time), index }))
-    .filter(item => item.time >= now)
-    .slice(0, 6);
-
-let color = "#24d324";
-let word = "QUIET";
-let message = "No storms expected in the next several hours.";
-
-  for (const hour of nextHours) {
-    const code = hourly.weather_code[hour.index];
-    const rain = hourly.precipitation_probability[hour.index];
-
-    if ([95, 96, 99].includes(code)) {
-      color = "#e53935";
-      word = "STORM RISK";
-      message = "Thunderstorms are possible in the next few hours.";
-      break;
-    }
-
-    if (rain >= 60) {
-      color = "#ffd000";
-      word = "WATCHING";
-      message = "Rain chances are elevated. Keep an eye on radar.";
-    }
+  const nextHours = upcomingHours(data,now,6);
+  const nextDay = upcomingHours(data,now,24);
+  const winter = winterContext(data,nextHours);
+  const dayWinter = winterContext(data,nextDay);
+  const chances = nextHours.map(h=>hourly.precipitation_probability?.[h.index]).filter(Number.isFinite);
+  const chance = chances.length ? Math.max(...chances) : null;
+  const codes = winter.forecastCodes;
+  let color = "#24d324", word = "QUIET", message = "No significant weather expected in the next several hours.";
+  if (codes.some(c=>FITZ_STORM_CODES.includes(c))) {
+    color="#e53935"; word="STORM RISK"; message="Thunderstorms possible in the next few hours.";
+  } else if (winter.ice) {
+    color="#a855f7"; word="ICE RISK"; message="Freezing precipitation possible. Check official alerts.";
+  } else if (winter.snow && (winter.snowfall >= 2 || codes.some(c=>[75,86].includes(c)))) {
+    color="#2563eb"; word="WINTER WEATHER RISK"; message="Significant snowfall potential; check official alerts.";
+  } else if (winter.snow) {
+    color="#60a5fa"; word="SNOW EXPECTED"; message="Snow possible in the next several hours.";
+  } else if (chance >= 60) {
+    color="#ffd000"; word="WATCHING"; message=precipitationType(codes)+" chances are elevated. Keep an eye on radar.";
   }
+  document.getElementById("storm-probability").textContent = chance === null ? "--" : Math.round(chance)+"%";
+  const nextWeather = nextHours.find(h=>[...FITZ_SNOW_CODES,...FITZ_ICE_CODES,...FITZ_RAIN_CODES,...FITZ_STORM_CODES].includes(hourly.weather_code[h.index]));
+  document.getElementById("storm-next-weather").textContent = nextWeather ? WEATHER_CODES[hourly.weather_code[nextWeather.index]]+" · "+formatStormTime(nextWeather.time) : "None indicated";
+  const winterCard = document.getElementById("winter-card");
+  winterCard.hidden = !(dayWinter.snow || dayWinter.ice || dayWinter.snowDepth > 0 || dayWinter.coldestFeels !== null && dayWinter.coldestFeels <= 15);
+  const nearestHour = (hourly.time || []).map((t,index)=>({index,distance:Math.abs(new Date(t)-now)})).sort((a,b)=>a.distance-b.distance)[0];
+  const depth = nearestHour ? amountInches(data,"hourly","snow_depth",nearestHour.index) : null;
+  const set = (id,value)=>document.getElementById(id).textContent=value;
+  set("winter-snow6",formatInches(winter.snowfall)); set("winter-snow24",formatInches(dayWinter.snowfall));
+  set("winter-depth",formatInches(depth));
+  set("winter-feels",Number.isFinite(current.apparent_temperature)?Math.round(current.apparent_temperature)+"°F":"Unavailable");
+  set("winter-gusts",Number.isFinite(current.wind_gusts_10m)?Math.round(current.wind_gusts_10m)+" mph":"Unavailable");
+  set("winter-visibility",Number.isFinite(current.visibility)?(current.visibility/1609.344).toFixed(1)+" mi":"Unavailable");
+  set("winter-note",dayWinter.ice || dayWinter.possibleRefreeze || dayWinter.snow ? "Possible slick surfaces. Forecast estimates, not road observations." : "Cold conditions; check official local guidance.");
+  if (!updatedAt || now-updatedAt > 30*60000) { message = "Cached forecast may be outdated. "+message; }
 const previousStatus = localStorage.getItem("lastStormStatus");
 
 const statusLight = document.getElementById("storm-status-icon");
@@ -111,6 +120,7 @@ const rainChance = nextHour
 
 updateStormWatching({
   word: word,
+  ...winter,
   code: current.weather_code,
   rainChance,
   wind: current.wind_speed_10m
@@ -122,7 +132,7 @@ if (word === "WATCHING") {
 
     addStormTimelineItem(
         "WEATHER",
-        "Rain expected around the next few hours."
+        "Precipitation expected around the next few hours."
     );
 
     addStormTimelineItem(
@@ -131,6 +141,8 @@ if (word === "WATCHING") {
     );
 
 }
+
+if (["ICE RISK","SNOW EXPECTED","WINTER WEATHER RISK"].includes(word)) addStormTimelineItem("WEATHER",message);
 
 if (word === "STORM RISK") {
 
@@ -169,7 +181,7 @@ function updateStormWatching(weather) {
   if (!weather || weather.word === "OFFLINE") {
     rating.textContent = "Checking...";
     comfort.textContent = "Comfort: --";
-    rain.textContent = "Rain: --";
+    rain.textContent = "Precipitation: --";
     lightning.textContent = "Lightning: --";
     safety.textContent = "Safety: --";
     return;
@@ -179,9 +191,27 @@ function updateStormWatching(weather) {
 
   rating.textContent = `${details.stars} ${details.rating}`;
   comfort.textContent = `Comfort: ${details.comfort}`;
-  rain.textContent = `Rain: ${details.rain}`;
+  rain.textContent = `Precipitation: ${details.rain}`;
   lightning.textContent = `Lightning: ${details.lightning}`;
   safety.textContent = `Safety: ${details.safety}`;
+}
+// Explicit WMS timestamps or bounded ISO8601 minute intervals.
+function parseRadarTimes(raw, now) {
+  const times=[];
+  for (const entry of raw.trim().split(",")) {
+    const [start,end,step] = entry.trim().split("/");
+    const first=Date.parse(start);
+    if (!Number.isFinite(first)) continue;
+    if (!end) { times.push(first); continue; }
+    const last=Date.parse(end);
+    const match=step?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+    const interval=match ? (Number(match[1]||0)*3600+Number(match[2]||0)*60+Number(match[3]||0))*1000:0;
+    if (!Number.isFinite(last)||interval<=0||last<first) continue;
+    const max=Math.min(last,now);
+    const latest=first+Math.floor((max-first)/interval)*interval;
+    for(let t=latest;t>=Math.max(first,now-3600000)&&times.length<500;t-=interval) times.push(t);
+  }
+  return [...new Set(times)].filter(t=>t<=now+60000).sort((a,b)=>a-b);
 }
 // ----------------------------
 // Radar Awareness
@@ -213,34 +243,42 @@ async function updateRadarAwareness() {
     // location. Only say rain is already here when the local weather observation
     // also reports precipitation at Bettendorf.
     let localPrecipitationObserved = false;
+    let winterRadar = false;
+    let likelyType = "Precipitation";
     try {
         const cachedWeather = JSON.parse(
             localStorage.getItem("cachedWeather") || "null"
         );
         const localCurrent = cachedWeather?.current || {};
-        const localWeatherCode = Number(localCurrent.weather_code);
+        const localWeatherCode = localCurrent.weather_code;
+        const cacheAge = Date.now() - new Date(localStorage.getItem("cachedWeatherTime") || 0).getTime();
+        const forecast = cacheAge < 30*60000 && cachedWeather ? winterContext(cachedWeather,upcomingHours(cachedWeather,new Date(),3)) : null;
+        winterRadar = !!(forecast?.snow || forecast?.ice);
+        const type = precipitationType(forecast?.forecastCodes || []);
+        likelyType = winterRadar && type !== "Precipitation" && type !== "Thunderstorms" ? "Likely " + type.toLowerCase() : "Precipitation";
         const localPrecipitation = Math.max(
             Number(localCurrent.precipitation) || 0,
             Number(localCurrent.rain) || 0,
-            Number(localCurrent.showers) || 0
+            Number(localCurrent.showers) || 0,
+            Number(localCurrent.snowfall) || 0
         );
         const precipitationWeatherCodes = [
             51, 53, 55, 56, 57,
             61, 63, 65, 66, 67,
             71, 73, 75, 77,
             80, 81, 82, 85, 86,
-            95, 96, 99
+            95, 96, 97, 99
         ];
 
         localPrecipitationObserved =
-            localPrecipitation > 0 ||
-            precipitationWeatherCodes.includes(localWeatherCode);
+            cacheAge < 30*60000 && (localPrecipitation > 0 ||
+            precipitationWeatherCodes.includes(localWeatherCode));
     } catch (error) {
         console.warn("Unable to read local precipitation observation:", error);
     }
 
     const imageSize = 256;
-    const radarIntervalMinutes = 15;
+    let radarIntervalMinutes = 15;
     const milesPerLatitudeDegree = 69;
     const milesPerLongitudeDegree =
         69 * Math.cos(centerLat * Math.PI / 180);
@@ -383,7 +421,7 @@ async function updateRadarAwareness() {
                 blue <= 60;
             const isEchoColor =
                 alpha > 0 &&
-                (isRainGreenEcho || isWarmEcho);
+                (isRainGreenEcho || isWarmEcho || (winterRadar && green >= 65 && blue >= 100 && blue >= red + 35 && blue >= green + 10));
             const isStrongEchoColor =
                 isEchoColor && red >= 230 && green <= 177 && blue <= 10;
 
@@ -479,7 +517,7 @@ async function updateRadarAwareness() {
             // A valid echo must cover a meaningful area. Strong cells can be
             // smaller; green-only returns need a larger footprint so scattered
             // clutter is not reported as nearby rain.
-            const minimumArea = strongPixelCount > 0 ? 24 : 48;
+            const minimumArea = strongPixelCount > 0 ? 24 : winterRadar ? 64 : 48;
             if (pixels.length >= minimumArea) {
                 regions.push({
                     pixels,
@@ -681,11 +719,27 @@ async function updateRadarAwareness() {
     }
 
     try {
-        const pastRadarTime =
-            Date.now() - (radarIntervalMinutes * 60 * 1000);
+        let currentRadarTime = null, pastRadarTime = null;
+        try {
+          const response = await fetch(radarService + "?service=WMS&version=1.1.1&request=GetCapabilities");
+          if (response.ok) {
+            const doc = new DOMParser().parseFromString(await response.text(),"application/xml");
+            const layer = [...doc.getElementsByTagName("Layer")].find(l => [...l.children].some(c=>c.localName==="Name" && c.textContent.trim()==="kdvn_sr_bref"));
+            const time = layer && [...layer.children].find(c=>["Dimension","Extent"].includes(c.localName) && c.getAttribute("name")==="time" && c.textContent.trim());
+            const times = parseRadarTimes(time?.textContent || "",Date.now());
+            if (times.length) {
+              currentRadarTime = times[times.length-1];
+              pastRadarTime = times.filter(t=>currentRadarTime-t>=8*60000 && currentRadarTime-t<=25*60000).sort((a,b)=>Math.abs(currentRadarTime-a-900000)-Math.abs(currentRadarTime-b-900000))[0] ?? null;
+              if (pastRadarTime !== null) radarIntervalMinutes = (currentRadarTime-pastRadarTime)/60000;
+            }
+          }
+        } catch (error) { console.warn("Radar timestamps unavailable",error); }
+        if (currentRadarTime !== null && Date.now()-currentRadarTime > 30*60000) {
+          status.textContent="Radar data stale"; distance.textContent="Unavailable"; movement.textContent="Unavailable"; eta.textContent="Unavailable"; return;
+        }
         const [currentResult, pastResult] = await Promise.allSettled([
-            loadRadarPixels(),
-            loadRadarPixels(pastRadarTime)
+            loadRadarPixels(currentRadarTime),
+            pastRadarTime !== null ? loadRadarPixels(pastRadarTime) : Promise.reject(new Error("Radar frame time unavailable"))
         ]);
 
         if (currentResult.status !== "fulfilled") {
@@ -698,13 +752,13 @@ async function updateRadarAwareness() {
             : null;
 
         if (currentAnalysis.nearbyRegions.length === 0) {
-            status.textContent = "No precipitation detected";
+            status.textContent = winterRadar ? "No coherent radar echo (light snow may be missed)" : "No precipitation detected";
             distance.textContent = "None within 50 miles";
             movement.textContent = "No movement to track";
             eta.textContent = "--";
             addStormTimelineItem(
                 "RADAR",
-                "No precipitation detected within 50 miles."
+                "No coherent precipitation echo detected within 50 miles."
             );
             return;
         }
@@ -714,7 +768,7 @@ async function updateRadarAwareness() {
         const direction = currentAnalysis.dominantDirection;
         const motion = calculateRadarMotion(currentAnalysis, pastAnalysis);
 
-        status.textContent = "Nearby precipitation detected";
+        status.textContent = likelyType === "Precipitation" ? "Nearby precipitation detected" : "Nearby echo · " + likelyType;
 
         if (currentAnalysis.precipitationOverArea) {
             distance.textContent = "Over the Quad Cities";
@@ -727,7 +781,7 @@ async function updateRadarAwareness() {
         } else {
             distance.textContent = `About ${displayMiles} mi ${direction}`;
             movement.textContent = motion.movementText;
-            eta.textContent = motion.etaText;
+            eta.textContent = pastRadarTime === null ? "Unable to verify frame times" : motion.etaText;
             addStormTimelineItem(
                 "RADAR",
                 `Precipitation detected about ${displayMiles} mi ${direction}.`
@@ -776,14 +830,14 @@ async function updateWarnings() {
         }
 
         if (localAlerts.length === 0) {
-            title.textContent = "No Active Warnings";
+            title.textContent = alertResult.source === "cache" ? "No Cached Active Alerts · verify NWS" : "No Active Warnings";
             message.textContent =
                 "No NWS watches or warnings for the Quad Cities region.";
             box.style.borderLeft = "6px solid #24d324";
             return;
         }
 
-title.textContent = `Active Alerts (${localAlerts.length})`;
+title.textContent = `${alertResult.source === "cache" ? "Cached" : "Active"} Alerts (${localAlerts.length})`;
 
 message.innerHTML = localAlerts
     .map(alert => {
@@ -791,7 +845,7 @@ message.innerHTML = localAlerts
 
         return `
             <div class="storm-alert-item">
-                <strong>${details.event || "Weather Alert"}</strong>
+                <strong>${winterAlertIcon(details.event) || ""} ${details.event || "Weather Alert"}</strong>
                 <span>${details.areaDesc || "Quad Cities region"}</span>
             </div>
         `;
