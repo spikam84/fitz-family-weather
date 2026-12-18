@@ -138,6 +138,7 @@ function getGeneralOutdoorsWeather(data) {
 
   if (upcoming.length === 0) {
     return {
+      ...winterContext(data, []),
       temp: data.current.temperature_2m,
       feelsLike: data.current.apparent_temperature,
       humidity: data.current.relative_humidity_2m,
@@ -174,6 +175,7 @@ function getGeneralOutdoorsWeather(data) {
       : highestFeelsLike;
 
   return {
+    ...winterContext(data, upcoming),
     temp: data.current.temperature_2m,
     feelsLike: worstFeelsLike,
     humidity: data.current.relative_humidity_2m,
@@ -255,17 +257,17 @@ function updateFireworksForecast(data) {
   let message = "Looks like a great night to light them off.";
   const reasons = [];
 
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [61, 63, 65, 80, 81, 82];
 
-  if (stormCodes.includes(code) || rainChance >= 60) {
+  if (FITZ_ICE_CODES.includes(code) || FITZ_SNOW_CODES.includes(code) || stormCodes.includes(code) || rainChance >= 60) {
     status = "🔴 Not Tonight";
     message = "I'd save them for another evening.";
-    reasons.push("✖ Storms or rain risk is too high");
+    reasons.push("✖ Storms or precipitation risk is too high");
   } else if (wind >= 15 || rainChance >= 30) {
     status = "🟡 Maybe Wait";
     message = "I'd wait another hour. The wind should settle down.";
-    reasons.push("⚠ Wind or rain chance may be an issue");
+    reasons.push("⚠ Wind or precipitation chance may be an issue");
   } else {
     reasons.push("✔ Dry conditions");
     reasons.push("✔ Light wind");
@@ -302,10 +304,10 @@ function updateStormHighlight(data) {
     .map((time, index) => ({ time: new Date(time), index }))
     .filter(item => {
       const hour = item.time.getHours();
-      return item.time >= now && hour >= 18 && hour <= 23;
+      return item.time >= now && item.time.toDateString() === now.toDateString() && hour >= 18 && hour <= 23;
     });
 
-  const stormCodes = [95, 96, 99];
+  const stormCodes = FITZ_STORM_CODES;
   const rainCodes = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82];
 
   const thunderstormsExpected = tonight.some(hour =>
@@ -332,11 +334,17 @@ function updateStormHighlight(data) {
     title = "Storm Risk";
     message = "Storms possible this evening";
     icon = "🌩️";
+  } else if (tonight.some(hour => FITZ_ICE_CODES.includes(hourly.weather_code[hour.index]))) {
+    title = "Ice Risk"; message = "Freezing precipitation possible"; icon = "🧊";
+  } else if (tonight.some(hour => FITZ_SNOW_CODES.includes(hourly.weather_code[hour.index]))) {
+    title = "Snow Expected";
+    message = precipitationType(tonight.map(hour => hourly.weather_code[hour.index])) + " possible this evening";
+    icon = "🌨️";
   } else if (rainExpected || highestRainChance >= 60) {
-    message = "Rain likely tonight";
+    message = rainExpected ? "Rain likely tonight" : "Precipitation likely tonight";
     icon = "🌧️";
   } else if (highestRainChance >= 30) {
-    message = "Rain possible this evening";
+    message = rainExpected ? "Rain possible this evening" : "Precipitation possible this evening";
     icon = "🌦️";
   }
 
@@ -466,15 +474,18 @@ function updateThreeDayForecast(data) {
 
     let score = 5;
 
-    const stormCodes = [95, 96, 99];
+    const stormCodes = FITZ_STORM_CODES;
     const heavyRainCodes = [63, 65, 81, 82];
-    const snowOrIceCodes = [66, 67, 71, 73, 75, 77, 85, 86];
+    const snowOrIceCodes = [...FITZ_ICE_CODES, ...FITZ_SNOW_CODES];
+    const snowAmount = amountInches(data,"daily","snowfall_sum",day);
+    const dayCodes = data.hourly.time.map((t,i) => t.startsWith(daily.time[day]) ? data.hourly.weather_code[i] : null).filter(Number.isFinite);
+    const winterDay = snowAmount > 0 || [code,...dayCodes].some(c => snowOrIceCodes.includes(c));
 
     if (stormCodes.includes(code)) {
       score = 1;
     } else if (
       heavyRainCodes.includes(code) ||
-      snowOrIceCodes.includes(code) ||
+      winterDay ||
       rain >= 70
     ) {
       score = 2;
@@ -486,7 +497,7 @@ function updateThreeDayForecast(data) {
 
     let bestActivity = "Outdoor activities";
 
-    if (stormCodes.includes(code) || rain >= 70) {
+    if (stormCodes.includes(code) || winterDay || rain >= 70) {
       bestActivity = "Indoor plans";
     } else if (high >= 90) {
       bestActivity = "Early morning walk";
@@ -516,7 +527,7 @@ function updateThreeDayForecast(data) {
       `${low}°`;
 
     document.getElementById(`forecast-rain-${cardNumber}`).textContent =
-      `💧 Rain: ${rain}%`;
+      precipitationLabel([code,...dayCodes], rain, snowAmount) + (winterDay ? " · Snow: " + formatInches(snowAmount) : "");
 
     document.getElementById(`forecast-stars-${cardNumber}`).innerHTML =
   `<span class="filled-stars">${"★".repeat(score)}</span>` +
@@ -542,12 +553,16 @@ function updateThreeDayForecast(data) {
   let summary =
     "A generally pleasant three-day outlook for outdoor activities.";
 
-  if (wetDays === 3) {
+  const snowTotals = [0,1,2].map(day => amountInches(data,"daily","snowfall_sum",day));
+  const winterCodes = data.hourly.weather_code.filter((c,i) => daily.time.slice(0,3).some(day => data.hourly.time[i].startsWith(day)));
+  if (winterCodes.some(c => [...FITZ_ICE_CODES,...FITZ_SNOW_CODES].includes(c)) || snowTotals.some(v => v > 0)) {
+    summary = "Winter weather in the three-day outlook. " + (snowTotals.every(Number.isFinite) ? "Forecast new snowfall: " + formatInches(snowTotals.reduce((a,b)=>a+b,0)) + ". " : "Snowfall totals unavailable. ") + (winterCodes.some(c=>FITZ_ICE_CODES.includes(c)) ? "Freezing precipitation possible." : "Check local conditions before outdoor plans.");
+  } else if (wetDays === 3) {
     summary =
-      "Rain is likely throughout the next three days, so keep indoor plans ready.";
+      "Precipitation is likely throughout the next three days, so keep indoor plans ready.";
   } else if (wetDays === 2) {
     summary =
-      "Several rainy periods are possible, with limited outdoor opportunities.";
+      "Several wet periods are possible, with limited outdoor opportunities.";
   } else if (wetDays === 1) {
     summary =
       "Mostly usable weather with one wetter day in the three-day outlook.";
@@ -595,6 +610,7 @@ function updateDadStormWatching(data) {
     : 0;
 
   const details = getStormWatchingDetails({
+    ...winterContext(data, nextHour ? [nextHour] : []),
     code: current.weather_code,
     rainChance,
     wind: current.wind_speed_10m
@@ -645,6 +661,7 @@ function updateDadDogWalking(data) {
 
   function buildWeather(index) {
     return {
+      ...winterContext(data, [{index}], false),
       temp: hourly.temperature_2m[index],
       feelsLike: hourly.apparent_temperature[index],
       humidity: hourly.relative_humidity_2m[index],
@@ -691,7 +708,7 @@ function updateDadDogWalking(data) {
       return `${label}: No forecast available`;
     }
 
-    const stormCodes = [95, 96, 99];
+    const stormCodes = FITZ_STORM_CODES;
     const rainChance = walk.weather.rainChance ?? 0;
     const feelsLike = walk.weather.feelsLike ?? 70;
     const wind = walk.weather.wind ?? 0;
@@ -700,8 +717,10 @@ function updateDadDogWalking(data) {
       stormCodes.includes(walk.weather.code) ||
       rainChance >= 70
     ) {
-      return `${label}: Skip—storms expected`;
+      return `${label}: Skip—storms or high precipitation risk`;
     }
+
+    if (winterHazards(walk.weather).ice || winterHazards(walk.weather).refreeze) return `${label}: Skip—possible ice`;
 
     if (feelsLike >= 95) {
       return `${label}: Skip—too hot for Dad and the corgi`;
@@ -829,6 +848,7 @@ function updateNathanGardening(data) {
     : 0;
 
   const details = getGardenDetails({
+    ...winterContext(data, next24Hours),
     feelsLike: data.current.apparent_temperature,
     wind: data.current.wind_speed_10m,
     rainChance,
@@ -923,6 +943,7 @@ function updateMicahMotorcycle(data) {
 
   const hourly = data.hourly;
   const weather = {
+    ...winterContext(data, upcoming, false),
     feelsLike: Math.max(...upcoming.map(item => hourly.apparent_temperature[item.index] ?? 70)),
     wind: Math.max(...upcoming.map(item => hourly.wind_speed_10m[item.index] ?? 0)),
     gusts: Math.max(...upcoming.map(item => hourly.wind_gusts_10m[item.index] ?? 0)),
@@ -952,7 +973,7 @@ function updateMotorcycleHighlight(details) {
     message.textContent = "Good riding conditions with minor concerns";
     message.className = "good";
   } else if (details.score >= 30) {
-    message.textContent = "Check wind, rain, and visibility before riding";
+    message.textContent = "Check wind, precipitation, and visibility before riding";
     message.className = "watch";
   } else {
     message.textContent = "Unsafe riding conditions in the next daylight window";
@@ -990,7 +1011,8 @@ function updateHeatComfortCards(data) {
         )
       )
     : null;
-  const details = getHeatComfortDetails(hottestFeelsLike);
+  const coldestFeelsLike = daylightHours.length ? Math.min(...daylightHours.map(item => data.hourly.apparent_temperature[item.index] ?? Infinity)) : null;
+  const details = getHeatComfortDetails(coldestFeelsLike !== null && coldestFeelsLike <= 45 ? coldestFeelsLike : hottestFeelsLike);
 
   cards.forEach(([starsId, ratingId]) => {
     const stars = document.getElementById(starsId);
@@ -1028,6 +1050,7 @@ function updateKelsey6AMWalk(data) {
 
   const i = next6AM.index;
   const details = get6AMWalkDetails({
+    ...winterContext(data, [{index:i}], false),
     temp: data.hourly.temperature_2m[i],
     feelsLike: data.hourly.apparent_temperature[i],
     humidity: data.hourly.relative_humidity_2m[i],
@@ -1107,6 +1130,7 @@ function updateMomShooting(data) {
     calculateShootingScore({ feelsLike: hottest }) ? coldest : hottest;
 
   const weather = {
+    ...winterContext(data, upcoming, false),
     feelsLike,
     wind: Math.max(...upcoming.map(item => hourly.wind_speed_10m[item.index] ?? 0)),
     gusts: Math.max(...upcoming.map(item => hourly.wind_gusts_10m[item.index] ?? 0)),
