@@ -14,14 +14,39 @@ function normalizeAlertArea(area) {
     .trim();
 }
 
-function isLocalFitzAlert(alert) {
-  const allowed = FITZ_ALERT_COUNTIES[alert.sourceState] || [];
-  return (alert.properties?.areaDesc || "")
-    .split(";")
-    .map(normalizeAlertArea)
-    .some(area => allowed.includes(area));
+// NWS Quad Cities county/FIPS and public forecast zones:
+// https://www.weather.gov/dvn/aboutus
+const FITZ_ALERT_IDS = {
+  Scott: ["019163","IAC163","IAZ068"],
+  Muscatine: ["019139","IAC139","IAZ067"],
+  Clinton: ["019045","IAC045","IAZ066"],
+  Louisa: ["019115","IAC115","IAZ078"],
+  "Rock Island": ["017161","ILC161","ILZ015"],
+  Henry: ["017073","ILC073","ILZ016"],
+  Mercer: ["017131","ILC131","ILZ024"]
+};
+function alertIdAreas(alert) {
+  const details = alert.properties || {};
+  const ids = [...(details.geocode?.SAME || []), ...(details.geocode?.UGC || []),
+    ...(details.affectedZones || []).map(url=>url.split("/").pop())];
+  return (FITZ_ALERT_COUNTIES[alert.sourceState] || []).filter(area =>
+    FITZ_ALERT_IDS[area]?.some(id=>ids.includes(id)));
 }
-
+function isLocalFitzAlert(alert) {
+  return getLocalAlertAreas(alert).length > 0;
+}
+function winterAlertIcon(event = "") {
+  if (/blizzard|snow squall|ice storm|winter storm warning|extreme cold warning/i.test(event)) return "🚨";
+  if (/freezing|ice|freeze|frost/i.test(event)) return "🧊";
+  if (/cold/i.test(event)) return "🥶";
+  if (/winter|snow/i.test(event)) return "🌨️";
+  return null;
+}
+function alertPriority(alert) {
+  const p=alert.properties || {};
+  return ({Extreme:4,Severe:3,Moderate:2,Minor:1}[p.severity] || 0)*100 +
+    ( /warning/i.test(p.event || "") ? 20 : /watch/i.test(p.event || "") ? 10 : 0 );
+}
 function getNwsWatchNumber(alert) {
   const details = alert.properties || {};
   const searchableText = [
@@ -38,13 +63,15 @@ function getNwsWatchNumber(alert) {
 function getLocalAlertAreas(alert) {
   const allowed = FITZ_ALERT_COUNTIES[alert.sourceState] || [];
 
-  return (alert.properties?.areaDesc || "")
+  const named = (alert.properties?.areaDesc || "")
     .split(";")
     .map(area => ({
       normalized: normalizeAlertArea(area),
       display: area.trim()
     }))
     .filter(area => allowed.includes(area.normalized));
+  for (const area of alertIdAreas(alert)) if (!named.some(n=>n.normalized===area)) named.push({normalized:area,display:area+", "+alert.sourceState});
+  return named;
 }
 
 function consolidateFitzAlerts(alerts) {
@@ -99,7 +126,7 @@ function consolidateFitzAlerts(alerts) {
       .join("; ");
   });
 
-  return [...consolidated.values()];
+  return [...consolidated.values()].sort((a,b)=>alertPriority(b)-alertPriority(a));
 }
 
 async function fetchLocalFitzAlerts() {
@@ -141,7 +168,7 @@ async function fetchLocalFitzAlerts() {
 
     if (cached) {
       return {
-        alerts: JSON.parse(cached),
+        alerts: JSON.parse(cached).filter(a => { const expiry = Date.parse(a.properties?.expires || a.properties?.ends); return !Number.isFinite(expiry) || expiry > Date.now(); }),
         source: "cache",
         updatedAt: cachedTime ? new Date(cachedTime) : null
       };
@@ -216,7 +243,7 @@ function renderAlertsPage(result) {
   }
 
   const count = result.alerts.length;
-  status.textContent = count ? `${count} ACTIVE` : "ALL CLEAR";
+  status.textContent = result.source === "cache" ? `${count} CACHED · VERIFY NWS` : count ? `${count} ACTIVE` : "ALL CLEAR";
   status.className = count ? "alerts-status active-alerts" : "alerts-status all-clear";
   summary.textContent = count
     ? "Active NWS alerts affecting the Quad Cities area."
@@ -244,7 +271,7 @@ function renderAlertsPage(result) {
     const title = document.createElement("h2");
     const headline = document.createElement("p");
     icon.className = "alert-card-icon";
-    icon.textContent = details.severity === "Extreme" || details.severity === "Severe" ? "🚨" : "⚠️";
+    icon.textContent = winterAlertIcon(details.event) || (details.severity === "Extreme" || details.severity === "Severe" ? "🚨" : "⚠️");
     title.textContent = details.event || "Weather Alert";
     headline.textContent = details.headline || "National Weather Service alert";
     heading.append(title, headline);
