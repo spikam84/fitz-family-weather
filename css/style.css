@@ -1674,3 +1674,10 @@ body.menu-open {
     flex-basis: 48px;
   }
 }
+
+/* v1.5.0 winter forecast */
+.winter-card[hidden] { display: none !important; }
+.winter-card { border-left: 4px solid #60a5fa; }
+.winter-card .storm-section-header h2 { color: #93c5fd; }
+#winter-note { margin-top: 12px; line-height: 1.45; }
+.forecast-rain { overflow-wrap: anywhere; }

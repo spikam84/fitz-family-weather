@@ -27,6 +27,7 @@ function buildBoatingWeather(data, items, includeCurrent = true) {
   ];
 
   return {
+    ...winterContext(data,items,includeCurrent),
     feelsLike: Math.max(...feels),
     wind: Math.max(...currentValue(current.wind_speed_10m), ...values("wind_speed_10m", 0)),
     gusts: Math.max(...currentValue(current.wind_gusts_10m ?? current.wind_speed_10m), ...values("wind_gusts_10m", 0)),
@@ -41,8 +42,11 @@ function buildBoatingWeather(data, items, includeCurrent = true) {
 }
 
 function boatingSummary(weather, details) {
-  const storms = weather.forecastCodes.some(code => [95, 96, 99].includes(code));
+  const storms = weather.forecastCodes.some(code => FITZ_STORM_CODES.includes(code));
   if (storms) return "Lightning is possible. Stay off the water.";
+  const winter = winterHazards(weather);
+  if (winter.snow || winter.ice) return "Winter precipitation expected. Stay ashore.";
+  if (winter.cold !== null && winter.cold <= 40) return "Cold exposure concern; water temperature and river ice are not verified.";
   if (details.score < 50) return "Conditions are not suitable for boating.";
   if (details.score < 80) return "Boating may be possible, but review the cautions below.";
   return "Wind, visibility, and weather look favorable for the shared boat.";
@@ -51,6 +55,7 @@ function boatingSummary(weather, details) {
 function hourlyBoatDetails(data, item) {
   const h = data.hourly;
   const weather = {
+    ...winterContext(data,[item],false),
     feelsLike: h.apparent_temperature[item.index],
     wind: h.wind_speed_10m[item.index],
     gusts: h.wind_gusts_10m[item.index],
@@ -120,13 +125,13 @@ async function loadBoating() {
     const visibility = milesFromMeters(weather.visibility);
     document.getElementById("boat-visibility").textContent = visibility === null ? "--" : `${visibility.toFixed(visibility < 10 ? 1 : 0)} mi`;
     document.getElementById("boat-visibility-note").textContent = visibility !== null && visibility < 3 ? "Poor visibility—use caution" : "Good visibility";
-    const storms = weather.forecastCodes.some(code => [95, 96, 99].includes(code));
+    const storms = weather.forecastCodes.some(code => FITZ_STORM_CODES.includes(code));
     document.getElementById("boat-storms").textContent = storms ? "Stay Ashore" : "No Storms Forecast";
     document.getElementById("boat-storms-note").textContent = storms ? "Lightning risk in the next 6 hours" : "Continue monitoring radar";
     document.getElementById("boat-rain").textContent = `${Math.round(weather.rainChance)}%`;
-    document.getElementById("boat-rain-note").textContent = weather.rainChance >= 50 ? "Rain could interrupt boating" : "Low interruption risk";
+    document.getElementById("boat-rain-note").textContent = precipitationType(weather.forecastCodes) + (weather.rainChance >= 50 ? " likely to interrupt boating" : " · check conditions");
     document.getElementById("boat-temperature").textContent = `${Math.round(data.current.temperature_2m)}°F`;
-    document.getElementById("boat-temperature-note").textContent = `Feels as high as ${Math.round(weather.feelsLike)}°`;
+    document.getElementById("boat-temperature-note").textContent = `Feels like ${Math.round(weather.coldestFeels ?? weather.feelsLike)}–${Math.round(weather.feelsLike)}°`;
     document.getElementById("boat-daylight").textContent = `${formatBoatTime(daylight.sunrise)}–${formatBoatTime(daylight.sunset)}`;
     document.getElementById("boat-daylight-note").textContent = daylight.rolledToNextDay
       ? `Next boating hours · Tomorrow at sunrise`
@@ -137,7 +142,7 @@ async function loadBoating() {
       const start = best.group[0].item.time;
       const lastHourEnd = best.group[best.group.length - 1].item.time.getTime() + 60 * 60 * 1000;
       const end = new Date(Math.min(lastHourEnd, forecast.end.getTime()));
-      const bestDetails = getBoatingDetails({ ...best.group[0].weather, forecastCodes: best.group.map(r => r.weather.code), wind: Math.max(...best.group.map(r => r.weather.wind)), gusts: Math.max(...best.group.map(r => r.weather.gusts)), visibility: Math.min(...best.group.map(r => r.weather.visibility)), rainChance: Math.max(...best.group.map(r => r.weather.rainChance)) });
+      const bestDetails = getBoatingDetails({ ...best.group[0].weather, ...winterContext(data,best.group.map(r=>r.item),false), forecastCodes: best.group.map(r => r.weather.code), wind: Math.max(...best.group.map(r => r.weather.wind)), gusts: Math.max(...best.group.map(r => r.weather.gusts)), visibility: Math.min(...best.group.map(r => r.weather.visibility)), rainChance: Math.max(...best.group.map(r => r.weather.rainChance)) });
       document.getElementById("best-window").textContent = `${formatBoatTime(start)}–${formatBoatTime(end)} · ${bestDetails.rating} · Average score ${best.score}/100`;
       document.getElementById("best-window-status").textContent = bestDetails.rating;
       document.getElementById("best-window-status").className = boatingStatusClass(bestDetails.score);
@@ -151,7 +156,7 @@ async function loadBoating() {
         <span>${WEATHER_ICONS[hour.code] || "🌤️"}</span>
         <strong>${hourDetails.rating}</strong>
         <p>${condition}</p>
-        <small>Wind ${Math.round(hour.wind)} · Gusts ${Math.round(hour.gusts)} mph<br>Rain ${Math.round(hour.rainChance)}% · ${Math.round(hour.feelsLike)}°</small>
+        <small>Wind ${Math.round(hour.wind)} · Gusts ${Math.round(hour.gusts)} mph<br>Precip ${Math.round(hour.rainChance)}% · ${Math.round(hour.feelsLike)}°</small>
       </article>`;
     }).join("");
   } catch (error) {

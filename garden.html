@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fitz Garden Center</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=1.5.0">
   <link rel="stylesheet" href="css/garden.css">
 </head>
 <body class="garden-page">
@@ -35,7 +35,7 @@
           <div><strong id="garden-temp">--</strong><small>Temperature</small></div>
           <div><strong id="garden-humidity">--</strong><small>Humidity</small></div>
           <div><strong id="garden-wind">--</strong><small>Wind</small></div>
-          <div><strong id="garden-rain">--</strong><small>Rain Chance</small></div>
+          <div><strong id="garden-rain">--</strong><small>Precipitation Chance</small></div>
         </div>
       </section>
 
@@ -90,7 +90,12 @@
         <div class="garden-forecast" id="garden-forecast">Building forecast...</div>
       </section>
       <p class="garden-note">Guidance is estimated from local weather. Check soil and grass before watering, planting, mowing, or applying treatments.</p>
-    </main>
+    <section id="garden-winter" class="storm-info-card large-card winter-card" hidden>
+  <h2>❄️ Winter ground conditions</h2>
+  <div class="storm-live-grid"><div class="storm-live-item"><span>Estimated snow depth</span><strong id="garden-snow-depth">--</strong></div>
+  <div class="storm-live-item"><span>New snow next 24h</span><strong id="garden-snow-next">--</strong></div></div>
+</section>
+</main>
 
     <nav class="bottom-nav">
       <a href="index.html">🏠<span>Home</span></a>
@@ -100,9 +105,10 @@
       <a href="#">⚙️<span>Settings</span></a>
     </nav>
   </div>
-  <script src="js/scores.js"></script>
-  <script src="js/garden.js"></script>
-  <script src="js/alerts.js"></script>
+  <script src="js/weather.js?v=1.5.0"></script>
+  <script src="js/scores.js?v=1.5.0"></script>
+  <script src="js/garden.js?v=1.5.0"></script>
+  <script src="js/alerts.js?v=1.5.0"></script>
   <script src="js/navigation.js"></script>
 </body>
 </html>
