@@ -31,6 +31,12 @@ function render(){
   const now=Date.now();
   const verification=winterVerification({stationReports:latestStations,radar,...model,now});
   card.dataset.status=verification.status;
+  const currentNote=document.getElementById("winter-current-note");
+  if(currentNote){
+    const show=verification.status==="reported-nearby"||verification.status==="possible";
+    currentNote.hidden=!show;
+    currentNote.textContent=show?(verification.status==="reported-nearby"?"❄️ "+verification.message:"❄️ Possible light snow nearby"):"";
+  }
   banner.textContent=verification.message+(verification.station?" — "+names[verification.station]+", "+clock(verification.observedAt):"");
   const note=document.getElementById("winter-verification-note");
   note.textContent=verification.status==="reported-nearby"?"Airport observation; conditions at home may differ.":

@@ -1697,3 +1697,6 @@ body.menu-open {
 .winter-evidence p {font-size:.9rem;line-height:1.45;margin:6px 0;overflow-wrap:anywhere;color:#b9cde0;}
 .winter-road-links {margin-top:8px;font-size:.9rem;}
 .winter-road-links a {color:#88dbff;text-decoration:underline;}
+
+.weather-card .winter-current-note {font-size:1rem;color:#a9eaff;font-weight:700;line-height:1.35;margin-top:8px;}
+.weather-card .winter-current-note[hidden] {display:none;}
