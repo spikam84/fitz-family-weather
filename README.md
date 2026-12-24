@@ -10,3 +10,10 @@ Personal family weather dashboard for the Quad Cities with activity recommendati
 
 ### Test
 Run `node --test tests/winter.test.cjs` from the repository root. Fixtures cover unit conversions, mixed precipitation, activity scores, alert geography/flood regression, verified radar timestamps, winter/summer/offline status. Browser rendering and live API/radar checks are required before merging.
+
+## Winter precipitation verification (v1.5.1 test)
+- Checks KMLI (Moline) and KDVN (Davenport) observations every five minutes while Home is open. Airport snow or ice is a nearby report, never a confirmation at the dashboard location. Reports expire after 75 minutes.
+- Reuses the current Open-Meteo data and next-hour snow indicators. The weak-echo check requests four timestamped NOAA KDVN scans in cold conditions and requires coherent, consistent movement within 12 miles. Radar reflectivity does not distinguish snow from clutter or prove precipitation at ground level. Temperature/humidity and forecast thresholds are experimental.
+- Winter road risk is an estimate from current/recent modeled moisture, temperature and nearby precipitation, not a measurement of pavement or bridge conditions. Use official road reports.
+- No new push alerts. Home exposes source status and timestamps under the evidence disclosure. Existing Storm Center ETA logic is unchanged.
+- Run `node --test tests/winter.test.cjs tests/precipitation.test.mjs` from the repository root. Test the live feeds on a mobile browser before merging.

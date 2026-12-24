@@ -1681,3 +1681,19 @@ body.menu-open {
 .winter-card .storm-section-header h2 { color: #93c5fd; }
 #winter-note { margin-top: 12px; line-height: 1.45; }
 .forecast-rain { overflow-wrap: anywhere; }
+
+/* Winter verification — independent from the forecast and official alerts. */
+.winter-check {border-left: 4px solid #7894ac; margin-top: 12px;}
+.winter-check[data-status="reported-nearby"], .winter-check[data-status="model-snow"] {border-left-color:#73d8ff;}
+.winter-check[data-status="possible"], .winter-check[data-status="risk"] {border-left-color:#ffbd59;}
+.winter-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.winter-heading h2 {margin:0;}
+.winter-refresh {font:inherit;font-size:.9rem;min-height:40px;padding:8px 12px;border:1px solid #567489;color:#e5f4ff;background:#142c43;border-radius:10px;cursor:pointer;}
+.winter-status {display:block;font-size:1.05rem;line-height:1.4;margin-top:10px;color:#e9f5ff;}
+.winter-check[data-status="possible"] .winter-status,.winter-check[data-status="risk"] .winter-status {color:#ffca71;}
+.winter-note {font-size:.95rem;line-height:1.5;margin:5px 0;color:#b9cde0;}
+.winter-evidence {margin-top:12px;border-top:1px solid #34516a;padding-top:10px;}
+.winter-evidence summary {cursor:pointer;font-weight:600;font-size:.95rem;color:#b8e5ff;padding:5px 0;}
+.winter-evidence p {font-size:.9rem;line-height:1.45;margin:6px 0;overflow-wrap:anywhere;color:#b9cde0;}
+.winter-road-links {margin-top:8px;font-size:.9rem;}
+.winter-road-links a {color:#88dbff;text-decoration:underline;}

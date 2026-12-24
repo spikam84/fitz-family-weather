@@ -438,6 +438,8 @@ function updateUVHighlight(data) {
 // Page Startup and Refresh
 // ----------------------------
 loadWeather();
+// Refresh current model inputs during a visible home session.
+setInterval(() => { if (!document.hidden) loadWeather(); }, 5 * 60000);
 // ----------------------------
 // 3-Day Forecast
 // ----------------------------
