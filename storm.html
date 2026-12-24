@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Fitz Storm Center</title>
-  <link rel="stylesheet" href="css/style.css?v=1.5.0" />
+  <link rel="stylesheet" href="css/style.css?v=1.5.1-test2" />
 </head>
 <body>
   <div class="app-shell">
@@ -30,11 +30,11 @@
     <main>
 
 <section class="storm-hero large-card">
-  <div class="storm-status-row">
-    <div class="storm-status-light" id="storm-status-icon"></div>
-
-<div class="storm-status-text">
-    <div class="temperature" id="storm-status-word">QUIET</div>
+  <div class="storm-status-text">
+    <div class="storm-status-heading">
+      <div class="storm-status-light" id="storm-status-icon" aria-hidden="true"></div>
+      <div class="storm-status-word" id="storm-status-word">QUIET</div>
+    </div>
     <h2>Storm Status</h2>
     <p id="storm-status-message">Checking storm conditions...</p>
 
@@ -61,7 +61,6 @@
         </div>
 
     </div>
-</div>
   </div>
 </section>
 
