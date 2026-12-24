@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fitz Family Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=1.5.0" />
+  <link rel="stylesheet" href="css/style.css?v=1.5.1" />
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="images/icons/apple-touch-icon.png">
@@ -44,6 +44,7 @@
             <div class="temperature">72°F</div>
             <h2>Mostly Sunny</h2>
             <p>Feels like 72°</p>
+            <p id="winter-current-note" class="winter-current-note" hidden></p>
           </div>
           <div class="weather-details">
             <div><span>💧</span><strong>48%</strong><small>Humidity</small></div>
@@ -69,6 +70,18 @@
 </article>
       </section>
 
+      <section class="highlights-card winter-check" id="winter-precipitation-card" data-status="unavailable" aria-label="Winter precipitation verification">
+        <div class="winter-heading"><h2>❄️ Winter precipitation check</h2><button type="button" id="winter-check-now" class="winter-refresh" aria-label="Refresh winter verification">Refresh</button></div>
+        <strong id="winter-verification" class="winter-status" role="status">Checking nearby airport observations...</strong>
+        <p id="winter-verification-note" class="winter-note">Waiting for current evidence.</p>
+        <details class="winter-evidence"><summary>View station and radar evidence</summary><div id="winter-evidence"><p>Checking sources...</p></div></details>
+      </section>
+      <section class="highlights-card winter-check" id="winter-road-card" data-status="unavailable" aria-label="Road icing estimate">
+        <h2>🧊 Winter road risk</h2>
+        <strong id="winter-road-status" class="winter-status" role="status">Checking conditions...</strong>
+        <p id="winter-road-detail" class="winter-note">Estimate only, not verified road conditions.</p>
+        <p class="winter-road-links"><a href="https://511ia.org/" target="_blank" rel="noopener">Iowa 511</a> · <a href="https://www.gettingaroundillinois.com/" target="_blank" rel="noopener">Illinois road conditions</a></p>
+      </section>
       <section class="highlights-card">
         <h2>Today's Highlights</h2>
         <div class="highlight-grid">
@@ -338,9 +351,9 @@
       <a href="#">⚙️<span>Settings</span></a>
     </nav>
   </div>
-  <script src="js/weather.js?v=1.5.0"></script>
-<script src="js/scores.js?v=1.5.0"></script>
-<script src="js/script.js?v=1.5.0"></script>
-  <script src="js/alerts.js?v=1.5.0"></script>
-  <script src="js/navigation.js"></script></body>
+  <script src="js/weather.js?v=1.5.1"></script>
+<script src="js/scores.js?v=1.5.1"></script>
+<script src="js/script.js?v=1.5.1"></script>
+  <script src="js/alerts.js?v=1.5.1"></script>
+  <script src="js/navigation.js"></script><script type="module" src="js/winter-stations.js?v=1.5.1"></script></body>
 </html>

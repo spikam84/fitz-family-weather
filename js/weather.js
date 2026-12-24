@@ -97,6 +97,7 @@ async function fetchWeatherData() {
     // Save successful weather data for offline fallback
     localStorage.setItem("cachedWeather", JSON.stringify(data));
     localStorage.setItem("cachedWeatherTime", new Date().toISOString());
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("fitz-weather-updated"));
 
     return {
       data: data,
